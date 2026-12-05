@@ -86,6 +86,22 @@ pub struct Stream {
     pub bitrate: u32,
     pub channels: u8,
     pub status: String,
+    #[serde(default = "default_visibility")]
+    pub visibility: String,
+    #[serde(default = "default_category")]
+    pub category: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_app: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artwork_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<serde_json::Value>,
     #[serde(default)]
     pub renditions: Vec<Rendition>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -124,6 +140,25 @@ pub struct StreamCreateRequest {
     /// Specific Wavey regions to distribute this stream to (e.g. `["gb-lon", "ap-northeast"]`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distribution_regions: Option<Vec<String>>,
+    /// `"private"` (default) or `"public"` (listed on `wavey.io/disco`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<String>,
+    /// `"audio"`, `"video"`, `"plugin"` (Wavey DAW plugins), `"radio"`, or `"other"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
+    /// Publishing application (e.g. `"Logic Pro"`, `"Wavey AU Plugin"`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_app: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artwork_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -142,6 +177,152 @@ pub struct StreamUpdateRequest {
     /// Update region allowlist; pass `Some(vec![])` to distribute to all active regions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distribution_regions: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Option<Vec<String>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_app: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artwork_url: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<Option<serde_json::Value>>,
+}
+
+fn default_visibility() -> String {
+    "private".to_string()
+}
+
+fn default_category() -> String {
+    "audio".to_string()
+}
+
+// ---- Stream Invites & Public Discovery (/v1/disco) ----
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamInvite {
+    pub id: String,
+    pub stream_id: String,
+    pub code: String,
+    pub label: Option<String>,
+    pub role: String,
+    pub max_uses: Option<u32>,
+    pub use_count: u32,
+    pub expires_at: Option<String>,
+    pub revoked_at: Option<String>,
+    pub created_at: String,
+    pub play_url: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StreamInviteCreateRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// `"listen"` (default) or `"publish"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_uses: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ttl_s: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamInviteStreamSummary {
+    pub id: String,
+    pub name: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub category: String,
+    pub visibility: String,
+    pub codec: String,
+    pub frame_us: u32,
+    pub bitrate: u32,
+    pub channels: u8,
+    pub status: String,
+    pub source_app: Option<String>,
+    pub artwork_url: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamInviteInspectResponse {
+    pub valid: bool,
+    pub code: String,
+    pub role: String,
+    pub label: Option<String>,
+    pub expires_at: Option<String>,
+    pub remaining_uses: Option<u32>,
+    pub stream: StreamInviteStreamSummary,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamInviteRedeemResponse {
+    pub valid: bool,
+    pub code: String,
+    pub role: String,
+    pub label: Option<String>,
+    pub expires_at: Option<String>,
+    pub remaining_uses: Option<u32>,
+    pub stream: StreamInviteStreamSummary,
+    pub edge_ticket: Option<String>,
+    pub ticket_expires_at: Option<String>,
+    pub play_url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoFeed {
+    pub id: String,
+    pub name: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub category: String,
+    pub visibility: String,
+    pub codec: String,
+    pub frame_us: u32,
+    pub bitrate: u32,
+    pub channels: u8,
+    pub status: String,
+    pub mesh_stream_id: Option<String>,
+    pub listeners: u64,
+    pub source_app: Option<String>,
+    pub artwork_url: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub metadata: Option<serde_json::Value>,
+    pub play_url: String,
+    pub started_at: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoGroup {
+    pub category: String,
+    pub label: String,
+    pub tagline: String,
+    pub items: Vec<DiscoFeed>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoResponse {
+    pub total: usize,
+    pub live_count: usize,
+    pub groups: Vec<DiscoGroup>,
+    pub items: Vec<DiscoFeed>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct DiscoQuery {
+    pub category: Option<String>,
+    pub status: Option<String>,
+    pub q: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

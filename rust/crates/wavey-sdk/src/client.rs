@@ -15,11 +15,12 @@ use crate::constants::{
 use crate::error::{ApiError, WaveyError};
 use crate::token::AccessToken;
 use crate::types::{
-    ApiKey, ApiKeyCreateResponse, Cloud, CloudJobResponse, CloudNode, Deleted, HealthResponse,
-    List, ListenRequest, ListenResponse, ListenStatsRequest, ListenStatsResponse, Project,
-    ProjectCreateRequest, PublishRequest, PublishResponse, ScaleTarget, Stream,
-    StreamCreateRequest, StreamListenersResponse, StreamUpdateRequest, WebhookCreateRequest,
-    WebhookEndpoint,
+    ApiKey, ApiKeyCreateResponse, Cloud, CloudJobResponse, CloudNode, Deleted, DiscoQuery,
+    DiscoResponse, HealthResponse, List, ListenRequest, ListenResponse, ListenStatsRequest,
+    ListenStatsResponse, Project, ProjectCreateRequest, PublishRequest, PublishResponse,
+    ScaleTarget, Stream, StreamCreateRequest, StreamInvite, StreamInviteCreateRequest,
+    StreamInviteInspectResponse, StreamInviteRedeemResponse, StreamListenersResponse,
+    StreamUpdateRequest, WebhookCreateRequest, WebhookEndpoint,
 };
 
 #[derive(Debug, Clone)]
@@ -321,6 +322,104 @@ impl WaveyApi {
             Method::GET,
             &format!("/v1/projects/{p}/streams/{}/listeners", encode_seg(stream)),
             None::<&()>,
+        )
+        .await
+    }
+
+    // ---- Stream Invites & Public Discovery (/v1/disco) ----
+
+    pub async fn list_stream_invites(
+        &self,
+        stream: &str,
+        project: Option<&str>,
+    ) -> Result<List<StreamInvite>, WaveyError> {
+        let p = self.resolve_project(project).await?;
+        self.request_auth(
+            Method::GET,
+            &format!("/v1/projects/{p}/streams/{}/invites", encode_seg(stream)),
+            None::<&()>,
+        )
+        .await
+    }
+
+    pub async fn create_stream_invite(
+        &self,
+        stream: &str,
+        req: &StreamInviteCreateRequest,
+        project: Option<&str>,
+    ) -> Result<StreamInvite, WaveyError> {
+        let p = self.resolve_project(project).await?;
+        self.request_auth(
+            Method::POST,
+            &format!("/v1/projects/{p}/streams/{}/invites", encode_seg(stream)),
+            Some(req),
+        )
+        .await
+    }
+
+    pub async fn delete_stream_invite(
+        &self,
+        stream: &str,
+        invite: &str,
+        project: Option<&str>,
+    ) -> Result<Deleted, WaveyError> {
+        let p = self.resolve_project(project).await?;
+        self.request_auth(
+            Method::DELETE,
+            &format!(
+                "/v1/projects/{p}/streams/{}/invites/{}",
+                encode_seg(stream),
+                encode_seg(invite)
+            ),
+            None::<&()>,
+        )
+        .await
+    }
+
+    /// `GET /v1/disco` — public feed discovery directory grouped by category.
+    pub async fn disco(&self, query: &DiscoQuery) -> Result<DiscoResponse, WaveyError> {
+        let mut qs = Vec::new();
+        if let Some(ref cat) = query.category {
+            qs.push(format!("category={}", encode_seg(cat)));
+        }
+        if let Some(ref st) = query.status {
+            qs.push(format!("status={}", encode_seg(st)));
+        }
+        if let Some(ref q) = query.q {
+            qs.push(format!("q={}", encode_seg(q)));
+        }
+        let path = if qs.is_empty() {
+            "/v1/disco".to_string()
+        } else {
+            format!("/v1/disco?{}", qs.join("&"))
+        };
+        self.request_raw(Method::GET, &path, None::<&()>, None).await
+    }
+
+    /// `GET /v1/invites/{code}` — inspect a stream invite without consuming a use.
+    pub async fn inspect_invite(
+        &self,
+        code: &str,
+    ) -> Result<StreamInviteInspectResponse, WaveyError> {
+        self.request_raw(
+            Method::GET,
+            &format!("/v1/invites/{}", encode_seg(code)),
+            None::<&()>,
+            None,
+        )
+        .await
+    }
+
+    /// `POST /v1/invites/{code}/redeem` — atomically consume an invite and mint an edge ticket.
+    pub async fn redeem_invite(
+        &self,
+        code: &str,
+    ) -> Result<StreamInviteRedeemResponse, WaveyError> {
+        self.request_raw(
+            Method::POST,
+            &format!("/v1/invites/{}/redeem", encode_seg(code)),
+            Some(&serde_json::json!({})),
+            None,
         )
         .await
     }
