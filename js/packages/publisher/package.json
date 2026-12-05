@@ -1,0 +1,33 @@
+{
+  "name": "@wavey/publisher",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Wavey publisher SDK (Node.js): publish a live stream to a Wavey cloud over AEP1.",
+  "homepage": "https://wavey.io",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wavey-ai/wavey-sdk.git",
+    "directory": "js/packages/publisher"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@wavey/protocol": "^0.1.0"
+  }
+}

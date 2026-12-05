@@ -1,0 +1,15 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+target/
+pkg/
+*.log
+.DS_Store
+
+# Editor / IDE
+.vscode/
+.idea/
+
+# Test caches
+coverage/
+.vitest/

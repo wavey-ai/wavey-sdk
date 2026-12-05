@@ -1,0 +1,43 @@
+{
+  "name": "@wavey/listener",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Wavey web listener SDK: connect(url, token) and play a stream over WebTransport or LL-HLS. Powered by Needletail.",
+  "homepage": "https://wavey.io",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wavey-ai/wavey-sdk.git",
+    "directory": "js/packages/listener"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./tail": {
+      "types": "./src/hls/tail.ts",
+      "default": "./src/hls/tail.ts"
+    },
+    "./dist/wavey-listener.mjs": "./dist/wavey-listener.mjs",
+    "./dist/wavey-listener.iife.js": "./dist/wavey-listener.iife.js"
+  },
+  "files": [
+    "dist",
+    "src",
+    "demo",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "build": "node scripts/build.mjs",
+    "demo": "node scripts/build.mjs && node scripts/serve-demo.mjs"
+  },
+  "dependencies": {
+    "@wavey/protocol": "^0.1.0"
+  }
+}

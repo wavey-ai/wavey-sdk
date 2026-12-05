@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wavey listener demo</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #16181d; --muted: #5d6470; --line: #e2e4e8;
+    --accent: #2f5bea; --accent-text: #ffffff; --good: #18794e; --warn: #a35b00; --bad: #c4321c;
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --panel: #171a20; --text: #e8eaee; --muted: #9aa1ad; --line: #2a2f38;
+      --accent: #6d8cff; --accent-text: #0f1115; --good: #4cc38a; --warn: #f0a44b; --bad: #ff6b57; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  .powered { color: var(--muted); font-size: 13px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  .row { display: grid; grid-template-columns: 1fr 140px; gap: 12px; margin-bottom: 12px; }
+  .buttons { display: flex; gap: 8px; }
+  button { padding: 8px 16px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); font: inherit; cursor: pointer; }
+  button.secondary { background: transparent; color: var(--text); border-color: var(--line); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .state { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-weight: 600; font-size: 13px; }
+  .state[data-state="playing"] { color: var(--good); border-color: var(--good); }
+  .state[data-state="buffering"], .state[data-state="moving"], .state[data-state="connecting"] { color: var(--warn); border-color: var(--warn); }
+  .state[data-state="failed"] { color: var(--bad); border-color: var(--bad); }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 8px; overflow-wrap: anywhere; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat .v { font-size: 20px; font-variant-numeric: tabular-nums; }
+  pre { margin: 0; max-height: 220px; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: pre-wrap; }
+  @media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Wavey listener</h1>
+    <span class="powered">wavey.io &middot; powered by Needletail</span>
+  </header>
+
+  <section>
+    <div class="row">
+      <div><label for="url">API URL</label><input id="url" placeholder="https://api.wavey.io"></div>
+      <div><label for="lane">Lane</label>
+        <select id="lane"><option value="auto">auto</option><option value="hls">LL-HLS</option><option value="webtransport">WebTransport</option></select>
+      </div>
+    </div>
+    <div style="margin-bottom:12px"><label for="token">Access token (listen grant)</label><input id="token" placeholder="eyJhbGciOi..."></div>
+    <div class="buttons">
+      <button id="play">Connect and play</button>
+      <button id="stop" class="secondary" disabled>Stop</button>
+    </div>
+  </section>
+
+  <section>
+    <span class="state" id="state" data-state="idle">idle</span>
+    <div class="meta" id="meta">Not connected.</div>
+  </section>
+
+  <section>
+    <div class="grid" id="stats"></div>
+  </section>
+
+  <section>
+    <pre id="log"></pre>
+  </section>
+</main>
+
+<script type="module">
+  import { connect, POWERED_BY } from '../dist/wavey-listener.mjs';
+
+  // Optional 1 ms Opus Custom decoder (soundkit-opus WASM, built from the opus-custom-1ms branch).
+  // Served from demo/vendor/soundkit-opus/ when present (scripts/vendor-opus-wasm.sh copies it there).
+  let opusWasm = null;
+  try {
+    const mod = await import('./vendor/soundkit-opus/soundkit_opus.js');
+    await mod.default();
+    opusWasm = mod;
+  } catch { /* not vendored: standard Opus (WebCodecs), PCM and FLAC still play */ }
+  window.__waveyOpusWasm = !!opusWasm;
+
+  const $ = (id) => document.getElementById(id);
+  const q = new URLSearchParams(location.search);
+  $('url').value = q.get('url') || '';
+  $('token').value = q.get('token') || '';
+  $('lane').value = q.get('lane') || 'auto';
+
+  // What the headless test reads.
+  const state = { listener: null, states: [], events: [], stats: null, errors: [] };
+  window.__wavey = state;
+
+  const log = (line) => {
+    const t = new Date().toISOString().slice(11, 23);
+    state.events.push(line);
+    $('log').textContent = `${t}  ${line}\n` + $('log').textContent;
+  };
+
+  const FIELDS = [
+    ['latency_ms', 'Latency', 'ms'], ['latency_p95_ms', 'Latency p95', 'ms'], ['buffer_ms', 'Buffer', 'ms'],
+    ['target_ms', 'Target', 'ms'], ['first_audio_ms', 'First audio', 'ms'], ['underruns', 'Underruns', ''],
+    ['lost_parts', 'Lost parts', ''], ['received_parts', 'Received parts', ''], ['decoded_units', 'Decoded units', ''],
+    ['duplicates', 'Duplicates', ''], ['moves', 'Edge moves', ''], ['dropped_ms', 'Skipped', 'ms'],
+  ];
+
+  function renderStats(s) {
+    $('stats').innerHTML = FIELDS.map(([k, label, unit]) => {
+      const v = s[k];
+      const text = v === undefined ? '–' : `${typeof v === 'number' ? Math.round(v * 10) / 10 : v}${unit ? ' ' + unit : ''}`;
+      return `<div class="stat"><div class="k">${label}</div><div class="v">${text}</div></div>`;
+    }).join('');
+  }
+  renderStats({});
+
+  async function start() {
+    $('play').disabled = true;
+    try {
+      // ?opts={json}: extra connect() options (tuning runs), e.g. {"targetMs":20,"hlsBatchMs":5}
+      let extra = {};
+      try { extra = JSON.parse(q.get('opts') || '{}'); } catch { extra = {}; }
+      const t0 = performance.now();
+      state.timeline = { connect_start: 0 };
+      const listener = await connect($('url').value.trim(), $('token').value.trim(), { lane: $('lane').value, ...extra, ...(opusWasm ? { opusWasm } : {}) });
+      state.timeline.connected = Math.round(performance.now() - t0);
+      listener.on('state', (e) => { if (state.timeline[e.state] === undefined) state.timeline[e.state] = Math.round(performance.now() - t0); });
+      state.listener = listener;
+      const s = listener.stream;
+      log(`connected: session ${listener.sessionId}, ${s.codec} ${s.channels}ch ${s.sample_rate} Hz, ${s.frame_us} us frames; lane ${listener.lane} (${listener.laneChoice})`);
+      listener.on('state', (e) => {
+        state.states.push(e.state);
+        $('state').textContent = e.state;
+        $('state').dataset.state = e.state;
+        log(`state ${e.previous} -> ${e.state}${e.reason ? ` (${e.reason})` : ''}`);
+        const edge = listener.edge;
+        $('meta').textContent = edge
+          ? `${listener.lane} from ${edge.node} (${edge.region}, ${edge.site})  ·  ${s.codec}, decoder ${listener.stats().decoder ?? '?'}`
+          : `lane ${listener.lane}`;
+      });
+      listener.on('stats', (st) => {
+        state.stats = st;
+        renderStats(st);
+      });
+      listener.on('move', (m) => log(`moved ${m.from.node} -> ${m.to.node} (${m.reason}${m.seamless ? ', seamless' : ''})`));
+      listener.on('error', (e) => {
+        state.errors.push({ code: e.code, message: e.message });
+        log(`error ${e.code}: ${e.message}`);
+      });
+      await listener.play();
+      $('stop').disabled = false;
+    } catch (e) {
+      state.errors.push({ code: e.code, message: e.message });
+      log(`error ${e.code ?? ''}: ${e.message}`);
+      $('state').textContent = 'failed';
+      $('state').dataset.state = 'failed';
+      $('play').disabled = false;
+    }
+  }
+
+  $('play').addEventListener('click', start);
+  $('stop').addEventListener('click', async () => {
+    await state.listener?.stop();
+    $('stop').disabled = true;
+    $('play').disabled = false;
+  });
+  log(`@wavey/listener demo, powered by ${POWERED_BY}`);
+  if (q.get('autoplay') === '1' && $('url').value && $('token').value) start();
+</script>
+</body>
+</html>

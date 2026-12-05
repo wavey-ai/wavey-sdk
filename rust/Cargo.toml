@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/wavey-sdk",
+    "crates/wavey-wasm",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/wavey-ai/wavey-sdk"
+homepage = "https://wavey.io"
+authors = ["Wavey AI <hello@wavey.ai>"]

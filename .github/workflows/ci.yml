@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust-and-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-bindgen-cli
+        run: cargo install wasm-bindgen-cli --version 0.2.121 --locked
+      - name: Rust unit tests
+        working-directory: rust
+        run: cargo test --workspace
+      - name: Build browser & Node WASM bindings
+        working-directory: rust
+        run: ./scripts/build-wasm.sh
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache-dependency-path: go/go.mod
+      - name: Go test & vet
+        working-directory: go
+        run: |
+          go vet ./...
+          go test -race -v ./...
+
+  js-and-node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install, typecheck, build, and test
+        working-directory: js
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm run build
+          npm test
+
+  cross-language-interop:
+    needs: [rust-and-wasm, go, js-and-node]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install JS deps & build WASM
+        run: |
+          cargo install wasm-bindgen-cli --version 0.2.121 --locked
+          cd rust && cargo build --bin wavey-crosscheck && ./scripts/build-wasm.sh
+          cd ../js && npm install --no-audit --no-fund && npm run build
+      - name: Run 4-way cross-language interop suite
+        run: node scripts/interop-test.mjs

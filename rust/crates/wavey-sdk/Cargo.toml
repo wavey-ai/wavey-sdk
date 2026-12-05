@@ -1,0 +1,40 @@
+[package]
+name = "wavey-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Wavey SDK for Rust (native and wasm32): HS256 access tokens, webhook verification, AEP1 datagrams, and Wavey Cloud API client."
+keywords = ["wavey", "needletail", "audio", "streaming", "wasm"]
+categories = ["api-bindings", "multimedia::audio", "wasm"]
+
+[features]
+default = ["http"]
+http = ["dep:reqwest"]
+
+[dependencies]
+base64 = "0.22"
+crc32fast = "1.4"
+hmac = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2.6"
+thiserror = "2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }
+
+[[bin]]
+name = "wavey-crosscheck"
+path = "src/bin/crosscheck.rs"
+required-features = ["http"]

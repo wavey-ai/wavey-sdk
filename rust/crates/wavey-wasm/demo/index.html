@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wavey Rust WASM SDK — Browser Playground</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b1020; --panel: #121a30; --border: #243154; --text: #e5e7eb; --muted: #94a3b8; --accent: #38bdf8; --ok: #10b981; --warn: #f59e0b; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { padding: 24px 32px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+    .badge { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(56, 189, 248, 0.14); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.35); }
+    main { max-width: 1100px; margin: 0 auto; padding: 24px 32px 64px; display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+    section { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+    h2 { margin: 0; font-size: 15px; color: var(--accent); }
+    label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+    input, textarea { width: 100%; background: #0a0f1e; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; }
+    button { align-self: flex-start; background: var(--accent); color: #06101f; font-weight: 600; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-size: 13px; }
+    button:hover { opacity: 0.92; }
+    pre { margin: 0; background: #070b16; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 11.5px; overflow: auto; max-height: 240px; white-space: pre-wrap; word-break: break-all; }
+    .ok { color: var(--ok); }
+    .err { color: #f87171; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Wavey Rust WASM SDK — Browser Playground</h1>
+    <span id="status" class="badge">Loading WASM...</span>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. Mint &amp; Verify Access Token (HS256 in Rust/WASM)</h2>
+      <label>API Key ID <input id="tok-key" value="WK7Q2M4C7V9A0D" /></label>
+      <label>API Secret (demo only — never ship real secrets to browsers) <input id="tok-secret" value="demo-secret-for-local-wasm-playground-01234" /></label>
+      <label>Identity <input id="tok-id" value="browser-listener-1" /></label>
+      <label>Stream <input id="tok-stream" value="main" /></label>
+      <button id="btn-token">Mint &amp; Verify JWT</button>
+      <pre id="out-token">Click to run inside Rust/WASM...</pre>
+    </section>
+
+    <section>
+      <h2>2. Sign &amp; Verify Webhook Delivery (Rust/WASM)</h2>
+      <label>Raw JSON Body <textarea id="wh-body" rows="3">{"id":"evt_01kbx3j8q2m4c7v9a0d5e6f7gh","event":"stream_started","created_at":"2026-12-05T03:00:00.000Z","project_id":"prj_01kbx3j8q2m4c7v9a0d5e6f7gh"}</textarea></label>
+      <button id="btn-webhook">Sign &amp; Verify Webhook</button>
+      <pre id="out-webhook">Click to run inside Rust/WASM...</pre>
+    </section>
+
+    <section>
+      <h2>3. Encode &amp; Parse AEP1 Audio Datagram (CRC-32)</h2>
+      <button id="btn-aep1">Round-trip AEP1 Datagram</button>
+      <pre id="out-aep1">Click to encode + parse an AEP1/RQD2/MAE1 datagram...</pre>
+    </section>
+
+    <section>
+      <h2>4. Live Wavey API &amp; Global Regions (fetch from WASM)</h2>
+      <label>API URL <input id="api-url" value="https://api.wavey.io" /></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="btn-health">Check /healthz</button>
+        <button id="btn-regions">List 11 Regions</button>
+      </div>
+      <pre id="out-api">Click to query api.wavey.io from Rust/WASM...</pre>
+    </section>
+  </main>
+
+  <script type="module">
+    import init, {
+      sdkVersion,
+      listRegions,
+      AccessToken,
+      TokenVerifier,
+      signWebhookBody,
+      WebhookReceiver,
+      encodeAep1SourceDatagram,
+      parseAep1Datagram,
+      aep1SubscriptionMessage,
+      WaveyClient,
+    } from '../pkg/web/wavey_wasm.js';
+
+    const statusEl = document.getElementById('status');
+    try {
+      await init();
+      statusEl.textContent = `wavey-wasm v${sdkVersion()} ready`;
+      statusEl.classList.add('ok');
+    } catch (e) {
+      statusEl.textContent = 'Build WASM first: ./rust/scripts/build-wasm.sh';
+      statusEl.classList.add('err');
+      console.error(e);
+    }
+
+    document.getElementById('btn-token').onclick = () => {
+      const out = document.getElementById('out-token');
+      try {
+        const key = document.getElementById('tok-key').value.trim();
+        const secret = document.getElementById('tok-secret').value;
+        const id = document.getElementById('tok-id').value.trim();
+        const stream = document.getElementById('tok-stream').value.trim();
+        const jwt = new AccessToken(key, secret)
+          .setIdentity(id)
+          .setTtlSecs(3600)
+          .grantStream(stream, true, false)
+          .toJwt();
+        const claims = new TokenVerifier(key, secret).verify(jwt);
+        out.textContent = `JWT:\n${jwt}\n\nVerified Claims:\n${JSON.stringify(claims, null, 2)}`;
+      } catch (e) {
+        out.textContent = `Error: ${e}`;
+      }
+    };
+
+    document.getElementById('btn-webhook').onclick = () => {
+      const out = document.getElementById('out-webhook');
+      try {
+        const key = document.getElementById('tok-key').value.trim();
+        const secret = document.getElementById('tok-secret').value;
+        const body = document.getElementById('wh-body').value;
+        const auth = signWebhookBody(body, key, secret, 300);
+        const event = new WebhookReceiver(key, secret).receive(body, auth);
+        out.textContent = `Authorization JWT:\n${auth}\n\nVerified Event:\n${JSON.stringify(event, null, 2)}`;
+      } catch (e) {
+        out.textContent = `Error: ${e}`;
+      }
+    };
+
+    document.getElementById('btn-aep1').onclick = () => {
+      const out = document.getElementById('out-aep1');
+      try {
+        const payload = new Uint8Array([0x4f, 0x70, 0x75, 0x73, 0x31, 0x6d, 0x73]);
+        const dgram = encodeAep1SourceDatagram('1764900000000000000', 42, 48000, 48, 48000, 2, payload, 128, 7);
+        const parsed = parseAep1Datagram(dgram, true);
+        const sub = new TextDecoder().decode(aep1SubscriptionMessage('1764900000000000000', 'NTL1demo'));
+        out.textContent = `Encoded ${dgram.length} bytes (CRC-32 verified)\nSubscription: ${sub}\n\nParsed:\n${JSON.stringify(parsed, null, 2)}`;
+      } catch (e) {
+        out.textContent = `Error: ${e}`;
+      }
+    };
+
+    document.getElementById('btn-health').onclick = async () => {
+      const out = document.getElementById('out-api');
+      out.textContent = 'Fetching /healthz from Rust/WASM...';
+      try {
+        const client = new WaveyClient(document.getElementById('api-url').value.trim());
+        const res = await client.healthz();
+        out.textContent = JSON.stringify(res, null, 2);
+      } catch (e) {
+        out.textContent = `Error: ${e}`;
+      }
+    };
+
+    document.getElementById('btn-regions').onclick = () => {
+      const out = document.getElementById('out-api');
+      out.textContent = JSON.stringify(listRegions(), null, 2);
+    };
+  </script>
+</body>
+</html>

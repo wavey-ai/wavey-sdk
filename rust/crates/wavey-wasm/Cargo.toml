@@ -1,0 +1,21 @@
+[package]
+name = "wavey-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+description = "Browser-runnable WebAssembly bindings for the Wavey Rust SDK (wavey-sdk)."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde-wasm-bindgen = "0.6"
+serde_json = "1"
+wasm-bindgen = "=0.2.121"
+wasm-bindgen-futures = "0.4"
+wavey-sdk = { path = "../wavey-sdk" }
